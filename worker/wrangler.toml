@@ -1,0 +1,33 @@
+# Bone Census correction inbox. Deployed with: npx wrangler deploy  (from worker/)
+# Secrets, set once with `npx wrangler secret put <NAME>`, never committed:
+#   GOOGLE_SA_WRITE        JSON key of the bc-write service account (Editor on the one Sheet)
+#   TURNSTILE_SECRET       Turnstile widget secret
+#   SUPABASE_SERVICE_KEY   Supabase secret (service role) key; claim contacts only
+#   RESEND_API_KEY         Resend key, sending only
+#   GITHUB_TOKEN           fine-grained token, this repo only, Actions read and write
+#   IP_SALT                random string; rate-limit keys are salted hashes, addresses are not stored
+#   SHEET_ID               id of the master Sheet (kept as a secret so it is not in the public repo)
+name = "bone-census-inbox"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://bone-ledger.pages.dev,*.bone-ledger.pages.dev"
+SITE_BASE_URL = "https://bone-ledger.pages.dev"
+GITHUB_REPO = "OWNER/bonecensus"
+GITHUB_WORKFLOW = "build.yml"
+GITHUB_REF = "main"
+MAIL_FROM = "Bone Census <onboarding@resend.dev>"
+EDITOR_EMAIL = ""
+NOTIFY_CONTRIBUTORS = "false"
+
+[[kv_namespaces]]
+binding = "RL"
+id = "REPLACE_WITH_KV_ID"
+
+[triggers]
+crons = ["*/10 * * * *", "7 * * * *", "0 8 * * *"]
+
+[observability]
+enabled = true

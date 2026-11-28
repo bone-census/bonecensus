@@ -1,0 +1,42 @@
+# Weekly data release: the published CSV and JSON files, zipped, as a GitHub release.
+# Skips the week if the data is unchanged since the last release.
+name: data-release
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Export and build
+        working-directory: site
+        env:
+          GOOGLE_SA_READ: ${{ secrets.GOOGLE_SA_READ }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          REQUIRE_DASHBOARD: '1'
+        run: node tools/export_sheet.mjs data && node build.mjs
+      - name: Package and release if the data changed
+        working-directory: site/dist/data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sum=$(cat *.csv *.json | sha256sum | cut -c1-16)
+          last=$(gh release list --limit 1 --json name -q '.[0].name' || true)
+          case "$last" in *"$sum"*) echo "Data unchanged since: $last"; exit 0;; esac
+          tag="data-$(date -u +%Y-%m-%d)"
+          zip -q "$RUNNER_TEMP/bone-census-$tag.zip" *.csv *.json
+          cp "$GITHUB_WORKSPACE/LICENSE-DATA" "$RUNNER_TEMP/LICENSE-DATA.txt"
+          gh release create "$tag" "$RUNNER_TEMP/bone-census-$tag.zip" "$RUNNER_TEMP/LICENSE-DATA.txt" \
+            --title "Bone Census data $tag ($sum)" \
+            --notes "Published rows of the Bone Census dataset as of $(date -u +%F). CSV and JSON. Licensed CC BY-NC 4.0, see LICENSE-DATA."

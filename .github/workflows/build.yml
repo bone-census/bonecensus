@@ -1,0 +1,64 @@
+# Rebuilds the site from the master Google Sheet and deploys it to Cloudflare Pages.
+# Runs every 20 minutes, and on demand (the inbox Worker dispatches it after a merged correction).
+# Deploys only when the built output differs from what is live (build-hash.txt).
+# Logs print counts only: this repo is public, so its logs are public.
+name: build
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why this run was started
+        required: false
+        default: manual
+permissions:
+  contents: read
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || 'staging' }}
+      PAGES_PROJECT: ${{ vars.PAGES_PROJECT || 'bone-ledger' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Export published rows from the Sheet
+        working-directory: site
+        env:
+          GOOGLE_SA_READ: ${{ secrets.GOOGLE_SA_READ }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: node tools/export_sheet.mjs data
+      - name: Build and tie out to the Dashboard
+        working-directory: site
+        env:
+          REQUIRE_DASHBOARD: '1'
+          API_URL: ${{ vars.API_URL }}
+          TURNSTILE_SITEKEY: ${{ vars.TURNSTILE_SITEKEY }}
+          PUBLIC: ${{ vars.PUBLIC }}
+        run: node build.mjs
+      - name: Compare with what is live
+        id: diff
+        working-directory: site
+        env:
+          REASON: ${{ github.event.inputs.reason || 'schedule' }}
+        run: |
+          if [ "$DEPLOY_BRANCH" = "main" ]; then url="https://${PAGES_PROJECT}.pages.dev"; else url="https://${DEPLOY_BRANCH}.${PAGES_PROJECT}.pages.dev"; fi
+          live=$(curl -fsS --max-time 20 "$url/build-hash.txt" | cut -d' ' -f1 || true)
+          here=$(cut -d' ' -f1 dist/build-hash.txt)
+          echo "live=${live:-none} built=$here reason=$REASON"
+          if [ "$live" = "$here" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Deploy to Cloudflare Pages
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@3 pages deploy dist --project-name "$PAGES_PROJECT" --branch "$DEPLOY_BRANCH" --commit-dirty=true

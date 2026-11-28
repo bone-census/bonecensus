@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.dev.vars
+site/data/
+site/dist/
+backups/
+*.xlsx
+.env
+sa-*.json
+*-key.json
+.DS_Store
