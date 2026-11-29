@@ -15,7 +15,8 @@ workers_dev = true
 [vars]
 ALLOWED_ORIGINS = "https://bone-ledger.pages.dev,*.bone-ledger.pages.dev"
 SITE_BASE_URL = "https://bone-ledger.pages.dev"
-GITHUB_REPO = "OWNER/bonecensus"
+GITHUB_REPO = "bone-census/bonecensus"
+SUPABASE_URL = "https://jelvtbxdbwzfdaavpmfp.supabase.co"
 GITHUB_WORKFLOW = "build.yml"
 GITHUB_REF = "main"
 MAIL_FROM = "Bone Census <onboarding@resend.dev>"
@@ -24,7 +25,7 @@ NOTIFY_CONTRIBUTORS = "false"
 
 [[kv_namespaces]]
 binding = "RL"
-id = "REPLACE_WITH_KV_ID"
+id = "3f280857b27c489ab45718f001e96d2a"
 
 [triggers]
 crons = ["*/10 * * * *", "7 * * * *", "0 8 * * *"]

@@ -6,7 +6,7 @@
 //   cron 0 8 * * *  daily digest to the editor
 import { sheetsClient, SCOPE_WRITE, toObjects } from '../../shared/google.js';
 import { normalise, validate, claimId, fail } from './rules.js';
-import { turnstileOk, saveContact, sendEmail, dispatchBuild } from './services.js';
+import { turnstileOk, saveContact, sendEmail, dispatchBuild, purgeContacts } from './services.js';
 import { applyDecisions, digest } from './decide.js';
 
 const MAX_BODY = 8192;
@@ -103,7 +103,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     const sheet = api(env);
-    if (event.cron === '0 8 * * *') { const d = await digest(sheet, env); console.log('digest', JSON.stringify(d)); return; }
+    if (event.cron === '0 8 * * *') { const d = await digest(sheet, env); console.log('digest', JSON.stringify(d), 'purge', await purgeContacts(env)); return; }
     if (event.cron === '7 * * * *') { console.log('backstop build', await dispatchBuild(env, 'hourly backstop')); return; }
     const r = await applyDecisions(sheet, env);
     console.log('decisions', JSON.stringify({ applied: r.applied.length, blocked: r.blocked.length, sources_added: r.sources_added }));

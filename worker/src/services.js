@@ -23,6 +23,12 @@ export async function saveContact(env, row) {
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/claim_contacts`, { method: 'POST', headers: { ...sbHeaders(env), prefer: 'return=minimal' }, body: JSON.stringify(row) });
   return r.ok;
 }
+// Retention: delete contact details older than 12 months (privacy page). Called by the daily cron.
+export async function purgeContacts(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return false;
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/purge_old_claim_contacts`, { method: 'POST', headers: sbHeaders(env), body: '{}' });
+  return r.ok;
+}
 export async function getContact(env, claimId) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return null;
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/claim_contacts?claim_id=eq.${encodeURIComponent(claimId)}&select=claim_id,email,notified_at`, { headers: sbHeaders(env) });
