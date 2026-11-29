@@ -1,11 +1,11 @@
 # Rebuilds the site from the master Google Sheet and deploys it to Cloudflare Pages.
-# Runs every 20 minutes, and on demand (the inbox Worker dispatches it after a merged correction).
+# Runs every 30 minutes while the repo is private (2,000 free minutes a month), 20 once public, and on demand (the inbox Worker dispatches it after a merged correction).
 # Deploys only when the built output differs from what is live (build-hash.txt).
 # Logs print counts only: this repo is public, so its logs are public.
 name: build
 on:
   schedule:
-    - cron: '*/20 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       reason:
@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 15
     environment: production
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || 'staging' }}
       PAGES_PROJECT: ${{ vars.PAGES_PROJECT || 'bone-ledger' }}
     steps:
@@ -56,7 +57,7 @@ jobs:
           echo "live=${live:-none} built=$here reason=$REASON"
           if [ "$live" = "$here" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Deploy to Cloudflare Pages
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.changed == 'true' && env.CLOUDFLARE_API_TOKEN != ''
         working-directory: site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
