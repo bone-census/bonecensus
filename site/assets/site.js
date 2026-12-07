@@ -4,7 +4,23 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const API = document.body.dataset.api || '', SITEKEY = document.body.dataset.turnstile || '';
 // Turnstile (bot check) loads only when someone opens the correction form.
 let tsReady = null;
-const loadTurnstile = () => tsReady ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true; s.onload = () => ok(window.turnstile); s.onerror = no; document.head.appendChild(s); });
+const loadTurnstile = () => tsReady ||= new Promise((ok, no) => {
+  const s = document.createElement('script');
+  let settled = false;
+  const finish = error => {
+    if (settled) return;
+    settled = true; clearTimeout(timer); s.onload = s.onerror = null;
+    if (error) { s.remove(); no(error); } else ok(window.turnstile);
+  };
+  const timer = setTimeout(() => finish(new Error('Bot check loading timed out.')), 15000);
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true;
+  s.onload = () => {
+    try { window.turnstile.ready(() => finish(typeof window.turnstile.render === 'function' ? null : new Error('Bot check unavailable.'))); }
+    catch { finish(new Error('Bot check unavailable.')); }
+  };
+  s.onerror = () => finish(new Error('Bot check could not load.'));
+  document.head.appendChild(s);
+}).catch(error => { tsReady = null; throw error; });
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 5000); };
 
 // ---------- home chart ----------
@@ -90,9 +106,11 @@ if ($('#nl-form')) $('#nl-form').addEventListener('submit', e => {
 });
 
 // ---------- correction form ----------
+let cleanupCorrection = () => {};
 document.addEventListener('click', e => {
   const b = e.target.closest('button.fix'); if (!b) return;
   const d = $('#fixbox'), x = b.dataset;
+  cleanupCorrection(); // Remove the previous widget before replacing its container.
   d.innerHTML = `<form class="composer" method="dialog" novalidate>
     <div><span class="mono">${esc(x.label)}</span><div style="font-size:1.05rem;margin-top:4px">${x.old ? 'Currently: ' + esc(x.old) : 'Nothing recorded yet.'}</div></div>
     <div class="field"><label for="fx-v">What should it say?</label><input class="input" id="fx-v" required></div>
@@ -109,31 +127,68 @@ document.addEventListener('click', e => {
       <div class="field"><label for="fx-d">Your name, for the editor (optional)</label><input class="input" id="fx-d" maxlength="60"></div>
       <div class="field"><label for="fx-e">Email (optional, never shown; needed for a first-hand account)</label><input class="input" id="fx-e" type="email"></div>
     </div>
-    <p class="rule">Corrections are shown as "Anonymous" until sign-in opens. Your declared interest is shown beside the correction. Every correction waits for an editor before it changes the record.</p>
+    <p class="rule">Corrections are shown as "Anonymous" until sign-in opens. Your declared interest is shown beside the correction. Public corrections appear after the next site update. Every correction waits for an editor before it changes the record.</p>
+    <p class="rule" id="fx-check" role="status" aria-live="polite"></p>
     <div id="fx-ts"></div>
-    <p class="err" id="fx-err" hidden></p>
+    <p class="err" id="fx-err" role="alert" hidden></p>
     <div class="actions"><button class="btn" id="fx-go" type="submit">Send correction</button><button class="btn ghost" type="button" id="fx-x">Cancel</button></div>
   </form>`;
-  d.showModal();
-  $('#fx-x').onclick = () => d.close();
-  let tsToken = '', tsId = null;
-  if (API && SITEKEY) loadTurnstile().then(t => { tsId = t.render('#fx-ts', { sitekey: SITEKEY, callback: v => tsToken = v, 'expired-callback': () => tsToken = '' }); }).catch(() => {});
-  $('form', d).onsubmit = async ev => {
+  if (!d.open) d.showModal();
+  const form = $('form', d), go = $('#fx-go', form), check = $('#fx-check', form), err = $('#fx-err', form);
+  let tsToken = '', tsId = null, ts = null, active = true, sending = false;
+  const current = () => active && d.open;
+  const setCheck = message => { check.textContent = message; go.disabled = sending || Boolean(API && !tsToken); };
+  const cleanup = () => {
+    active = false; tsToken = '';
+    if (tsId !== null) { try { ts.remove(tsId); } catch { /* A removed or unavailable widget must never prevent closing. */ } tsId = null; }
+  };
+  cleanupCorrection = cleanup;
+  $('#fx-x', form).onclick = () => { cleanup(); d.close(); };
+  d.oncancel = cleanup;
+  d.onclose = () => { if (!d.open) cleanup(); }; // Ignore a queued close event if the form was reopened.
+  const retryCheck = () => {
+    tsToken = '';
+    setCheck('Complete the bot check again before sending.');
+    try { if (tsId === null) throw new Error('No widget.'); ts.reset(tsId); }
+    catch { setCheck('Bot check unavailable. Close this form and reopen it to retry. Nothing else will be sent.'); }
+  };
+  setCheck(!API ? 'This preview is not connected. Nothing will be sent.' : !SITEKEY ? 'The inbox bot check is not configured. Nothing can be sent yet.' : 'Loading the bot check…');
+  if (API && SITEKEY) loadTurnstile().then(t => {
+    if (!current()) return;
+    ts = t; setCheck('Complete the bot check below before sending.');
+    tsId = t.render($('#fx-ts', form), {
+      sitekey: SITEKEY,
+      callback: v => { if (current() && !sending) { tsToken = v; setCheck('Bot check complete. You can send your correction.'); } },
+      'expired-callback': () => { if (current()) { tsToken = ''; setCheck('Bot check expired. Complete it again before sending.'); } },
+      'timeout-callback': () => { if (current()) { tsToken = ''; setCheck('Bot check timed out. Complete it again before sending.'); } },
+      'error-callback': () => { if (current()) { tsToken = ''; setCheck('Bot check failed. Close this form and reopen it to retry.'); } },
+    });
+  }).catch(() => { if (current()) { tsToken = ''; setCheck('Bot check could not load. Check your connection or content blocker, then close this form and reopen it to retry.'); } });
+  form.onsubmit = async ev => {
     ev.preventDefault();
-    const v = $('#fx-v').value.trim(), s = $('#fx-s').value.trim(), n = $('#fx-n').value.trim(), err = $('#fx-err');
-    const em = $('#fx-e').value.trim(), it = $('input[name=fx-i]:checked').value;
+    if (!current() || sending) return;
+    const v = $('#fx-v', form).value.trim(), s = $('#fx-s', form).value.trim(), n = $('#fx-n', form).value.trim();
+    const em = $('#fx-e', form).value.trim(), it = $('input[name=fx-i]:checked', form).value;
     const bad = !v ? 'Say what it should be.' : (!s && !n) ? 'Give a source link, or say how you know.' : (s && !/^https?:\/\//.test(s)) ? 'The source should be a web link.'
       : (!s && it !== 'worked_on') ? 'Without a source link, only people who worked on it can send a first-hand account.' : (!s && !em) ? 'A first-hand account needs an email address so an editor can follow up. It is never shown.'
       : /^[=+@]/.test(v) ? 'Please do not start the value with =, + or @.' : '';
     err.hidden = !bad; err.textContent = bad; if (bad) return;
-    if (!API) { d.close(); toast('This preview is not connected to the record yet. Nothing was sent.'); return; }
-    if (SITEKEY && !tsToken) { err.hidden = false; err.textContent = 'Wait for the check below to finish, then send again.'; return; }
-    $('#fx-go').disabled = true;
+    if (!API) { cleanup(); d.close(); toast('This preview is not connected to the record yet. Nothing was sent.'); return; }
+    if (!SITEKEY || !tsToken) { err.hidden = false; err.textContent = check.textContent; return; }
+    const token = tsToken;
+    sending = true; tsToken = ''; setCheck('Sending your correction…');
     try {
-      const r = await fetch(API.replace(/\/$/, '') + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tab: x.tab, record_id: x.id, field: x.field, new_value: v, source_url: s, note: n, email: em, display: $('#fx-d').value.trim(), interest_type: it, kind: s ? 'sourced' : 'first_hand', turnstile_token: tsToken }) });
+      const r = await fetch(API.replace(/\/$/, '') + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tab: x.tab, record_id: x.id, field: x.field, new_value: v, source_url: s, note: n, email: em, display: $('#fx-d', form).value.trim(), interest_type: it, kind: s ? 'sourced' : 'first_hand', turnstile_token: token }) });
       const j = await r.json();
-      if (!j.ok) { $('#fx-go').disabled = false; err.hidden = false; err.textContent = j.error || 'Not accepted.'; tsToken = ''; if (window.turnstile && tsId !== null) window.turnstile.reset(tsId); return; }
-      d.close(); toast(j.note || (j.visibility === 'held' ? 'Received. An editor will review it before it appears.' : 'Received. It is listed on the Corrections page and waits for an editor.'));
-    } catch { $('#fx-go').disabled = false; err.hidden = false; err.textContent = 'Could not send. Try again in a minute.'; }
+      if (!current()) return;
+      sending = false;
+      if (!r.ok || !j.ok) { err.hidden = false; err.textContent = j.error || 'Not accepted. Please try again.'; retryCheck(); return; }
+      cleanup(); d.close();
+      const receipt = j.visibility === 'held' ? 'Received. An editor must review it before it can appear or change the record.' : 'Received. It will appear on the Corrections page after the next site update and waits for an editor before changing the record.';
+      toast(receipt + (j.note ? ' ' + j.note : ''));
+    } catch {
+      if (!current()) return;
+      sending = false; err.hidden = false; err.textContent = 'Could not confirm receipt. Try again in a minute; a retry may send a duplicate.'; retryCheck();
+    }
   };
 });

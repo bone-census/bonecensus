@@ -89,7 +89,7 @@ function page({ file, title, desc, nav, body, depth, script = '' }) {
 ${body}
 </div></main>
 <footer><div class="wrap">
-  <p><b>Ownership.</b> ${SITE.name} is owned by [owner named here]. Its owners hold no financial interest in any fossil. If that changes, it will be listed here and on every record it touches. The index does not promote, rank or recommend any sale.</p>
+  <p><b>Bone Census.</b> Contact <a href="mailto:contact@bonecensus.com">contact@bonecensus.com</a>. Its owners hold no financial interest in any fossil. If that changes, it will be listed here and on every record it touches. The index does not promote, rank or recommend any sale.</p>
   <p><b>What we record.</b> Facts and links to their sources. No catalogue text, no catalogue photographs. Private individuals appear only where already publicly reported, and can ask to be removed.</p>
   <p><a href="${p}about/">About and method</a> · <a href="${p}data/">Data files</a> · <a href="${p}privacy/">Privacy</a> · Data licence ${SITE.licence}</p>
 </div></footer>
@@ -342,7 +342,7 @@ ${[...kinds].map(([k, list]) => `<div class="screen stack"><h2>${esc(k.replace(/
     file: 'about/index.html', title: 'About and method', depth: 1, desc: 'Who runs Bone Census, how the record is built and how it is paid for.',
     body: `<div class="screen first stack"><h1>About and method</h1><div class="prose">
 <p class="lede">Bone Census is a public record of the dinosaur fossil market and the people and institutions around it.</p>
-<p><b>Who runs it.</b> [Owner named here.] The owners hold no financial interest in any fossil. If that changes it will be stated here and on every record it touches.</p>
+<p><b>Who runs it.</b> Bone Census. Contact <a href="mailto:contact@bonecensus.com">contact@bonecensus.com</a>. The owners hold no financial interest in any fossil. If that changes it will be stated here and on every record it touches.</p>
 <p><b>What goes in.</b> Facts that a public source supports: a sale result, an estimate, a museum accession, a grant award, a court filing, a statute. Each fact links to its source and carries a confidence level.</p>
 <p><b>What stays out.</b> Catalogue text and catalogue photographs. Personal details of private individuals beyond what is already publicly reported. Anything we cannot source.</p>
 <p><b>Neutrality.</b> The record does not promote, rank or recommend any sale. Lots that fail to sell are recorded the same way as lots that sell.</p>
@@ -353,10 +353,10 @@ ${[...kinds].map(([k, list]) => `<div class="screen stack"><h2>${esc(k.replace(/
     file: 'privacy/index.html', title: 'Privacy', depth: 1, desc: 'What personal data Bone Census holds and how to have it removed.',
     body: `<div class="screen first stack"><h1>Privacy</h1><div class="prose">
 <p class="small">DRAFT for review by counsel before launch.</p>
-<p><b>People in the record.</b> We record people in their public, professional roles: researchers, curators, dealers, company principals, and buyers or finders who have been named in public sources. We do not record home addresses, personal contact details or family information. If you are named and want the entry corrected or removed, write to [contact address] and we will answer within 30 days.</p>
-<p><b>If you send a correction.</b> We store what you wrote, your source and any interest you declared, and publish them on the corrections page. If you give an email address or a name, they are held by our accounts provider (Supabase), not in the public record, and are deleted after 12 months. Your email is never published. We use it only to tell you what happened to your correction.</p>
+<p><b>People in the record.</b> We record people in their public, professional roles: researchers, curators, dealers, company principals, and buyers or finders who have been named in public sources. We do not record home addresses, personal contact details or family information. If you are named and want the entry corrected or removed, write to <a href="mailto:contact@bonecensus.com">contact@bonecensus.com</a> and we will answer within 30 days.</p>
+<p><b>If you send a correction.</b> We store what you wrote, your source and any interest you declared, and publish them on the corrections page. If you give an email address or a name, they are held by our accounts provider (Supabase), not in the public record, and are deleted after 12 months. Your email is never published. An editor may use it to follow up on your correction. Automatic outcome emails are not enabled in this preview.</p>
 <p><b>Bot check.</b> The correction form uses Cloudflare Turnstile to check that a person sent it. Cloudflare processes technical data such as your IP address for that check. To limit volume we keep a scrambled (hashed) form of your network address for two days. We do not keep the address itself.</p>
-<p><b>If you subscribe.</b> We store your email address to send the weekly email. Every email has an unsubscribe link.</p>
+<p><b>Newsletter.</b> Newsletter sign-up is not connected in this preview. The form does not store your email address.</p>
 <p><b>Your rights.</b> You can ask for a copy of what we hold about you, ask us to correct it, or ask us to delete it. We do not sell personal data and do not look up subscribers in third-party databases.</p>
 <p><b>Cookies.</b> None for advertising or tracking.</p></div></div>`
   });

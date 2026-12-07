@@ -1,11 +1,12 @@
 # Rebuilds the site from the master Google Sheet and deploys it to Cloudflare Pages.
-# Runs every 30 minutes while the repo is private (2,000 free minutes a month), 20 once public, and on demand (the inbox Worker dispatches it after a merged correction).
+# Scheduled twice an hour, away from the busy start of the hour, plus on demand.
+# GitHub may delay or drop scheduled runs; the inbox Worker provides a separate backstop once its token is configured.
 # Deploys only when the built output differs from what is live (build-hash.txt).
-# Logs print counts only: this repo is public, so its logs are public.
+# Logs print counts only, whether the repository is private or public.
 name: build
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
     inputs:
       reason:

@@ -6,7 +6,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "cd site && node build.mjs",
-    "test": "node worker/test/pipeline.test.mjs && node worker/test/inbox.test.mjs",
+    "test": "node --test worker/test/client.test.mjs && node worker/test/pipeline.test.mjs && node worker/test/inbox.test.mjs",
+    "test:client": "node --test worker/test/client.test.mjs",
     "test:pipeline": "node worker/test/pipeline.test.mjs",
     "test:inbox": "node worker/test/inbox.test.mjs",
     "dev": "node worker/test/dev.mjs"

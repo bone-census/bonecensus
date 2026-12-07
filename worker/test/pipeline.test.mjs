@@ -79,6 +79,20 @@ try {
   const home = fs.readFileSync(path.join(SITE, 'dist/index.html'), 'utf8');
   ok('home headline uses the Sheet scope rule', () => assert.match(home, /<h1>\d+ dinosaurs have gone to public auction since \d{4}\./));
   console.log('      ' + home.match(/<h1>(.*?)<\/h1>/)[1]);
+  ok('footer uses the public role address without owner placeholders', () => {
+    assert.match(home, /mailto:contact@bonecensus\.com/);
+    assert.doesNotMatch(home, /\[owner named here\]/i);
+  });
+  const privacy = fs.readFileSync(path.join(SITE, 'dist/privacy/index.html'), 'utf8');
+  ok('privacy accurately states preview email and newsletter limitations', () => {
+    assert.match(privacy, /Automatic outcome emails are not enabled/);
+    assert.match(privacy, /Newsletter sign-up is not connected/);
+    assert.doesNotMatch(privacy, /\[contact address\]/);
+  });
+  ok('preview remains noindex', () => {
+    assert.match(fs.readFileSync(path.join(SITE, 'dist/_headers'), 'utf8'), /noindex, nofollow/);
+    assert.match(fs.readFileSync(path.join(SITE, 'dist/robots.txt'), 'utf8'), /Disallow: \//);
+  });
 
   console.log('5. A Dashboard that disagrees stops the build');
   const pubCol = S.Dashboard[0].length - 1, row = S.Dashboard.findIndex(x => String(x[0]).trim() === 'sold');
