@@ -6,8 +6,8 @@
 //   cron 0 8 * * *  daily digest to the editor
 import { sheetsClient, SCOPE_WRITE, toObjects } from '../../shared/google.js';
 import { normalise, validate, claimId, fail } from './rules.js';
-import { turnstileOk, saveContact, sendEmail, dispatchBuild, purgeContacts } from './services.js';
-import { applyDecisions, digest } from './decide.js';
+import { turnstileOk, saveContact, sendEmail } from './services.js';
+export { DecisionCoordinator } from './coordinator.js';
 
 const MAX_BODY = 8192;
 const api = env => sheetsClient({ sa: JSON.parse(env.GOOGLE_SA_WRITE), scope: SCOPE_WRITE, spreadsheetId: env.SHEET_ID, base: env.SHEETS_BASE || undefined, tokenUrl: env.GOOGLE_TOKEN_URL || undefined });
@@ -102,11 +102,13 @@ export default {
     return json({ ok: false, error: 'Not found' }, 404, origin);
   },
   async scheduled(event, env, ctx) {
-    const sheet = api(env);
-    if (event.cron === '0 8 * * *') { const d = await digest(sheet, env); console.log('digest', JSON.stringify(d), 'purge', await purgeContacts(env)); return; }
-    if (event.cron === '7 * * * *') { console.log('backstop build', await dispatchBuild(env, 'hourly backstop')); return; }
-    const r = await applyDecisions(sheet, env);
-    console.log('decisions', JSON.stringify({ applied: r.applied.length, blocked: r.blocked.length, sources_added: r.sources_added }));
-    if (r.applied.length) console.log('build', await dispatchBuild(env, `${r.applied.length} decision(s)`));
+    // Fail closed if the binding is missing; an isolate-only fallback would allow
+    // overlapping production writers to commit duplicate decisions.
+    if (!env.DECISIONS) throw new Error('Decision coordinator binding is required');
+    const id = env.DECISIONS.idFromName('master-sheet');
+    const response = await env.DECISIONS.get(id).fetch('https://decisions.internal/run', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cron: event.cron }),
+    });
+    if (!response.ok) throw new Error('Coordinated cron failed; next run will recheck the Sheet');
   },
 };

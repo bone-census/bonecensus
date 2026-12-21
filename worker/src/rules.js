@@ -6,7 +6,10 @@
 //  - First-hand accounts need an email for the editor to follow up, and are always held for review.
 export const isTrue = v => String(v).toUpperCase() === 'TRUE';
 export const INTERESTS = ['none', 'worked_on', 'financial'];
-const PRIMARY = /sothebys|christies|bonhams|phillips|ha\.com|drouot|joopiter|koller|\.gov|courtlistener|uscourts|doi\.org|museum|\.edu/i;
+const PRIMARY_DOMAINS = [
+  'sothebys.com', 'christies.com', 'bonhams.com', 'phillips.com', 'ha.com', 'drouot.com',
+  'joopiter.com', 'kollerauktionen.ch', 'courtlistener.com', 'uscourts.gov', 'doi.org',
+];
 const LIMITS = { new_value: 500, note: 1000, interest_detail: 300, display: 60, source_url: 600 };
 export const fail = (error, status = 400) => ({ ok: false, status, error });
 
@@ -65,10 +68,31 @@ export function validate(b, ctx) {
   return { ok: true, old, risk, held, checks, target };
 }
 
+// A canonical HTTP(S) DNS hostname, or null. Reject URL parser repairs and all userinfo,
+// including empty credentials, so callers can reuse this without trusting malformed links.
+export function sourceHostname(url) {
+  if (typeof url !== 'string' || /[\s\\\u0000-\u001f\u007f]/u.test(url)) return null;
+  const authority = url.match(/^https?:\/\/([^/?#]+)/i)?.[1];
+  if (!authority || authority.includes('@')) return null;
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    if (!hostname || hostname.length > 253 || !hostname.split('.').every(label =>
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return null;
+    return hostname;
+  } catch {
+    return null;
+  }
+}
+
 export function sourceIsPrimary(url, sources) {
   const m = sources.find(s => s.url === url);
   if (m) return isTrue(m.primary);
-  return PRIMARY.test(url);
+  const hostname = sourceHostname(url);
+  if (!hostname) return false;
+  return PRIMARY_DOMAINS.some(domain => hostname === domain || hostname.endsWith(`.${domain}`)) ||
+    hostname.endsWith('.gov') || hostname.endsWith('.edu');
 }
 function inSaleWindow(target, ctx, days) {
   const sid = target.specimen_id;

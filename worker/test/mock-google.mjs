@@ -15,13 +15,14 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WB = path.join(HERE, 'wb.py');
 
-export function startMock({ xlsx, port = 0 }) {
+export function startMock({ xlsx, state, port = 0 }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mockgs-'));
   const stFile = path.join(tmp, 'state.json');
-  execFileSync('python3', [WB, 'load', xlsx, stFile]);
-  const st = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+  if (!state) execFileSync('python3', [WB, 'load', xlsx, stFile]);
+  const st = state ? structuredClone(state) : JSON.parse(fs.readFileSync(stFile, 'utf8'));
   let calc = null, dirty = true;
   const log = { sheetsWrites: [], emails: [], contacts: [], dispatches: [], turnstile: [] };
+  const faults = { precommit: 0, responseLoss: 0, valuesUpdate: 0 };
   const recalc = () => {
     if (!dirty && calc) return;
     fs.writeFileSync(stFile, JSON.stringify(st));
@@ -54,6 +55,69 @@ export function startMock({ xlsx, port = 0 }) {
     log.sheetsWrites.push({ tab: name, row: r0 + 1, col: c0, n: rows.length });
   }
   const typed = v => v === null || v === undefined || v === '' ? {} : typeof v === 'number' ? { effectiveValue: { numberValue: v } } : typeof v === 'boolean' ? { effectiveValue: { boolValue: v } } : { effectiveValue: { stringValue: String(v) } };
+
+  // Stage and validate every request before publishing any state or write log.
+  // A later invalid request must roll back earlier UpdateCells/AppendCells too.
+  function stageBatch(requests) {
+    const staged = structuredClone(st), writes = [];
+    const bad = message => { throw Object.assign(new Error(message), { code: 400 }); };
+    const sheetName = id => {
+      if (!Number.isInteger(id) || !staged.order[id]) bad('unknown sheetId');
+      return staged.order[id];
+    };
+    const rows = input => {
+      if (!Array.isArray(input)) bad('invalid rows');
+      return input.map(row => {
+        if (!Array.isArray(row.values)) bad('invalid cells');
+        return row.values.map(c => {
+          const value = c.userEnteredValue;
+          if (!value || Object.keys(value).length !== 1) bad('explicit cell value required');
+          if (typeof value.stringValue === 'string') return value.stringValue;
+          if (typeof value.numberValue === 'number' && Number.isFinite(value.numberValue)) return value.numberValue;
+          if (typeof value.boolValue === 'boolean') return value.boolValue;
+          if (typeof value.formulaValue === 'string') return { f: value.formulaValue };
+          bad('invalid cell value');
+        });
+      });
+    };
+    const put = (name, r0, c0, data) => {
+      if (!Number.isInteger(r0) || r0 < 0 || !Number.isInteger(c0) || c0 < 0 ||
+          r0 + data.length > 5000 || data.some(row => c0 + row.length > 40)) bad('invalid cell bounds');
+      const t = staged.tabs[name];
+      data.forEach((row, i) => {
+        while (t.length <= r0 + i) t.push([]);
+        row.forEach((v, j) => {
+          while (t[r0 + i].length <= c0 + j) t[r0 + i].push(null);
+          t[r0 + i][c0 + j] = v;
+        });
+      });
+      writes.push({ tab: name, row: r0 + 1, col: c0, n: data.length });
+    };
+    if (!Array.isArray(requests)) bad('requests required');
+    for (const request of requests) {
+      if (Object.keys(request).length !== 1) bad('one request operation required');
+      if (request.addSheet) {
+        const name = request.addSheet.properties?.title;
+        if (!name || staged.tabs[name]) bad('invalid sheet title');
+        staged.order.push(name); staged.tabs[name] = [];
+      } else if (request.deleteDimension) {
+        const range = request.deleteDimension.range, name = sheetName(range.sheetId);
+        const { startIndex: a, endIndex: b } = range;
+        if (range.dimension !== 'COLUMNS' || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b > 40) bad('invalid dimension');
+        staged.tabs[name].forEach(row => row.splice(a, b - a));
+      } else if (request.updateCells) {
+        const r = request.updateCells, start = r.start;
+        if (!start || r.fields !== 'userEnteredValue') bad('invalid UpdateCells');
+        put(sheetName(start.sheetId), start.rowIndex, start.columnIndex, rows(r.rows));
+      } else if (request.appendCells) {
+        const r = request.appendCells, name = sheetName(r.sheetId), t = staged.tabs[name];
+        if (r.fields !== 'userEnteredValue') bad('invalid AppendCells');
+        while (t.length && t[t.length - 1].every(v => v === null || v === '')) t.pop();
+        put(name, t.length, 0, rows(r.rows));
+      } else bad('unsupported request');
+    }
+    return { staged, writes };
+  }
 
   async function body(req) { let s = ''; for await (const c of req) s += c; return s; }
   const server = http.createServer(async (req, res) => {
@@ -106,6 +170,7 @@ export function startMock({ xlsx, port = 0 }) {
       }
       if (req.method === 'POST' && rest === '/values:batchUpdate') {
         if (!['RAW', 'USER_ENTERED'].includes(j.valueInputOption)) return send(400, { error: 'valueInputOption' });
+        if (faults.valuesUpdate > 0) { faults.valuesUpdate--; return send(503, { error: 'injected update failure' }); }
         for (const d of j.data) { const r = parseRange(d.range); write(r.tab, r.r0, r.c0, d.values, j.valueInputOption === 'USER_ENTERED'); }
         return send(200, { totalUpdatedCells: j.data.length });
       }
@@ -118,20 +183,18 @@ export function startMock({ xlsx, port = 0 }) {
         return send(200, { updates: { updatedRange: `'${name}'!A${at + 1}`, updatedRows: j.values.length } });
       }
       if (req.method === 'POST' && rest === ':batchUpdate') {
-        for (const r of j.requests) {
-          if (r.addSheet) { st.order.push(r.addSheet.properties.title); st.tabs[r.addSheet.properties.title] = []; }
-          else if (r.deleteDimension) {
-            const name = st.order[r.deleteDimension.range.sheetId], { startIndex: a, endIndex: b } = r.deleteDimension.range;
-            st.tabs[name].forEach(row => row.splice(a, b - a));
-          } else return send(400, { error: 'unsupported request' });
-        }
+        const { staged, writes } = stageBatch(j.requests);
+        if (faults.precommit > 0) { faults.precommit--; return send(503, { error: 'injected precommit failure' }); }
+        st.order = staged.order; st.tabs = staged.tabs;
+        log.sheetsWrites.push(...writes);
         dirty = true;
+        if (faults.responseLoss > 0) { faults.responseLoss--; res.destroy(); return; }
         return send(200, { replies: [] });
       }
       return send(404, { error: 'not mocked: ' + req.method + ' ' + rest });
     } catch (e) { send(e.code || 500, { error: String(e.message) }); }
   });
-  return new Promise(ok => server.listen(port, '127.0.0.1', () => ok({ server, url: `http://127.0.0.1:${server.address().port}`, state: st, log, close: () => server.close() })));
+  return new Promise(ok => server.listen(port, '127.0.0.1', () => ok({ server, url: `http://127.0.0.1:${server.address().port}`, state: st, log, faults, close: () => server.close() })));
 }
 
 // Run standalone:  node mock-google.mjs <xlsx> [port]

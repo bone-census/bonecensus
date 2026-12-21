@@ -13,7 +13,8 @@ const loadTurnstile = () => tsReady ||= new Promise((ok, no) => {
     if (error) { s.remove(); no(error); } else ok(window.turnstile);
   };
   const timer = setTimeout(() => finish(new Error('Bot check loading timed out.')), 15000);
-  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true;
+  // Turnstile.ready rejects script tags marked async or defer. Dynamic loading stays lazy.
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = false;
   s.onload = () => {
     try { window.turnstile.ready(() => finish(typeof window.turnstile.render === 'function' ? null : new Error('Bot check unavailable.'))); }
     catch { finish(new Error('Bot check unavailable.')); }

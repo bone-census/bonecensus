@@ -362,7 +362,7 @@ ${[...kinds].map(([k, list]) => `<div class="screen stack"><h2>${esc(k.replace(/
   });
 }
 // keep preview builds out of search engines; set PUBLIC=1 at launch to allow indexing
-if (!process.env.PUBLIC) {
+if (process.env.PUBLIC !== '1') {
   fs.writeFileSync(path.join(OUT, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   fs.writeFileSync(path.join(OUT, '_headers'), '/*\n  X-Robots-Tag: noindex, nofollow\n');
 }

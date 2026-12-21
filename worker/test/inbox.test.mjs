@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { startMock } from './mock-google.mjs';
-import worker from '../src/index.js';
+import worker, { DecisionCoordinator } from '../src/index.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = path.join(REPO, 'site');
@@ -29,6 +29,11 @@ const env = {
   ALLOWED_ORIGINS: 'https://bone-ledger.pages.dev,*.bone-ledger.pages.dev', SITE_BASE_URL: 'https://bone-ledger.pages.dev',
   NOTIFY_CONTRIBUTORS: 'true', IP_SALT: 'salt',
   RL: { get: async k => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } },
+};
+const coordinator = new DecisionCoordinator({}, env);
+env.DECISIONS = {
+  idFromName: name => { assert.equal(name, 'master-sheet'); return name; },
+  get: id => { assert.equal(id, 'master-sheet'); return { fetch: (url, init) => coordinator.fetch(new Request(url, init)) }; },
 };
 const shellEnv = { ...process.env, SHEET_ID: 'test-sheet', SHEETS_BASE: M, GOOGLE_TOKEN_URL: M + '/token', GOOGLE_SA_READ: SA, GOOGLE_SA_WRITE: SA };
 const waits = [];

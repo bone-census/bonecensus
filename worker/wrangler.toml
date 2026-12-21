@@ -6,6 +6,7 @@
 #   RESEND_API_KEY         Resend key, sending only
 #   GITHUB_TOKEN           fine-grained token, this repo only, Actions read and write
 #   IP_SALT                random string; rate-limit keys are salted hashes, addresses are not stored
+#   EDITOR_EMAIL           private editor notification address (Worker secret, not a public var)
 #   SHEET_ID               id of the master Sheet (kept as a secret so it is not in the public repo)
 name = "bone-census-inbox"
 main = "src/index.js"
@@ -14,18 +15,25 @@ workers_dev = true
 
 [vars]
 ALLOWED_ORIGINS = "https://bone-ledger.pages.dev,*.bone-ledger.pages.dev"
-SITE_BASE_URL = "https://bone-ledger.pages.dev"
+SITE_BASE_URL = "https://staging.bone-ledger.pages.dev"
 GITHUB_REPO = "bone-census/bonecensus"
 SUPABASE_URL = "https://jelvtbxdbwzfdaavpmfp.supabase.co"
 GITHUB_WORKFLOW = "build.yml"
 GITHUB_REF = "main"
 MAIL_FROM = "Bone Census <onboarding@resend.dev>"
-EDITOR_EMAIL = ""
 NOTIFY_CONTRIBUTORS = "false"
 
 [[kv_namespaces]]
 binding = "RL"
 id = "3f280857b27c489ab45718f001e96d2a"
+
+[[durable_objects.bindings]]
+name = "DECISIONS"
+class_name = "DecisionCoordinator"
+
+[[migrations]]
+tag = "bc-decisions-v1"
+new_sqlite_classes = ["DecisionCoordinator"]
 
 [triggers]
 crons = ["*/10 * * * *", "7 * * * *", "0 8 * * *"]

@@ -24,7 +24,6 @@ jobs:
     timeout-minutes: 15
     environment: production
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || 'staging' }}
       PAGES_PROJECT: ${{ vars.PAGES_PROJECT || 'bone-ledger' }}
     steps:
@@ -32,12 +31,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run regression tests
+        run: npm test
+      - name: Require Cloudflare Pages deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required deployment secret: $name (GitHub environment production)."
+              missing=1
+            fi
+          done
+          exit "$missing"
       - name: Export published rows from the Sheet
         working-directory: site
         env:
           GOOGLE_SA_READ: ${{ secrets.GOOGLE_SA_READ }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
-        run: node tools/export_sheet.mjs data
+        run: |
+          # Tests may generate mock data. Publish only a fresh export from the real Sheet.
+          rm -rf data dist
+          unset SHEETS_BASE GOOGLE_TOKEN_URL
+          node tools/export_sheet.mjs data
       - name: Build and tie out to the Dashboard
         working-directory: site
         env:
@@ -58,7 +77,7 @@ jobs:
           echo "live=${live:-none} built=$here reason=$REASON"
           if [ "$live" = "$here" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Deploy to Cloudflare Pages
-        if: steps.diff.outputs.changed == 'true' && env.CLOUDFLARE_API_TOKEN != ''
+        if: steps.diff.outputs.changed == 'true'
         working-directory: site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

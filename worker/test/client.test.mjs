@@ -38,7 +38,10 @@ function client({ api = 'https://inbox.example/', sitekey = 'site-key', renderEr
     addEventListener(type, fn) { listeners[type] = fn; },
   };
   const turnstile = {
-    ready(fn) { readyCallback = fn; },
+    ready(fn) {
+      if (scripts.at(-1).async || scripts.at(-1).defer) throw new Error('Remove async/defer before using turnstile.ready().');
+      readyCallback = fn;
+    },
     render(container, options) {
       assert.equal(typeof container, 'object', 'render into the captured form element, not a reusable selector');
       if (renderError) throw new Error('render failed');
@@ -72,6 +75,15 @@ function client({ api = 'https://inbox.example/', sitekey = 'site-key', renderEr
   };
   return c;
 }
+
+test('the lazy script supports the real Turnstile.ready async/defer restriction', async () => {
+  const c = client(); c.open();
+  assert.equal(c.scripts[0].async, false);
+  assert.notEqual(c.scripts[0].defer, true);
+  c.load(); await c.ready();
+  assert.equal(c.widgets.length, 1);
+  assert.match(c.node('#fx-check').textContent, /Complete/);
+});
 
 test('loads lazily, waits for Turnstile.ready rather than script.onload, and blocks early submission', async () => {
   const c = client(); assert.equal(c.scripts.length, 0);
