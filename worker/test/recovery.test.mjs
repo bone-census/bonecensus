@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { sheetsClient, SCOPE_WRITE, toObjects } from '../../shared/google.js';
 import { applyDecisions } from '../src/decide.js';
 import worker, { DecisionCoordinator } from '../src/index.js';
@@ -230,6 +231,45 @@ test('cron fails closed without the coordinator and no public maintenance route 
   assert.equal(health.status, 200);
   const route = await worker.fetch(new Request('https://offline.invalid/run', { method: 'POST' }), {}, {});
   assert.equal(route.status, 404);
+});
+
+test('native cron config has one half-hourly backstop and unchanged decision/digest schedules', () => {
+  const config = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const crons = config.match(/^crons\s*=\s*(\[[^\n]+\])/m);
+  assert.ok(crons, 'native cron configuration exists');
+  assert.deepEqual(JSON.parse(crons[1]), ['*/10 * * * *', '7,37 * * * *', '0 8 * * *']);
+});
+
+for (const cron of ['7,37 * * * *', '7 * * * *']) {
+  test(`backstop ${cron} dispatches with a half-hourly reason without Sheet credentials`, async t => {
+    const f = await setup(t, []);
+    const env = { GITHUB_TOKEN: 'offline-test-token', GITHUB_REPO: 'offline/bonecensus', GITHUB_API: f.mock.url };
+    coordinatorNamespace(env);
+    await worker.scheduled({ cron }, env, {});
+    assert.equal(f.mock.log.dispatches.length, 1);
+    assert.equal(f.mock.log.dispatches[0].body.inputs.reason, 'half-hourly backstop');
+    assert.equal(f.mock.log.sheetsWrites.length, 0);
+  });
+
+  test(`backstop ${cron} remains a successful no-op without dispatch or Sheet secrets`, async () => {
+    const env = {};
+    coordinatorNamespace(env);
+    await worker.scheduled({ cron }, env, {});
+  });
+}
+
+test('unknown cron is rejected before running or entering the coordinator queue', async () => {
+  const env = {};
+  const coordinator = coordinatorNamespace(env);
+  const queue = coordinator.queue;
+  coordinator.run = async () => assert.fail('unknown cron must not run');
+  const response = await coordinator.fetch(new Request('https://decisions.internal/run', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cron: '37 * * * *' }),
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(coordinator.queue, queue);
+  await assert.rejects(worker.scheduled({ cron: '37 * * * *' }, env, {}), /Coordinated cron failed/);
+  assert.equal(coordinator.queue, queue);
 });
 
 test('Sheets mock validates all requests and rolls back an invalid late append; migration operations still work', async t => {

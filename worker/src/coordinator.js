@@ -4,6 +4,10 @@ import { sheetsClient, SCOPE_WRITE } from '../../shared/google.js';
 import { applyDecisions, digest } from './decide.js';
 import { dispatchBuild, purgeContacts } from './services.js';
 
+// Accept the legacy hourly event while Cloudflare propagates the new schedule;
+// only the half-hourly backstop is configured in wrangler.toml.
+const BACKSTOP_CRONS = ['7,37 * * * *', '7 * * * *'];
+
 export class DecisionCoordinator {
   constructor(state, env) {
     this.env = env;
@@ -12,8 +16,8 @@ export class DecisionCoordinator {
 
   async run(cron) {
     const env = this.env;
-    if (cron === '7 * * * *') {
-      const built = await dispatchBuild(env, 'hourly backstop');
+    if (BACKSTOP_CRONS.includes(cron)) {
+      const built = await dispatchBuild(env, 'half-hourly backstop');
       console.log('backstop build', built);
       return { built };
     }
@@ -34,7 +38,7 @@ export class DecisionCoordinator {
     if (req.method !== 'POST' || new URL(req.url).pathname !== '/run') return new Response('Not found', { status: 404 });
     let cron;
     try { ({ cron } = await req.json()); } catch { return new Response('Bad request', { status: 400 }); }
-    if (!['*/10 * * * *', '7 * * * *', '0 8 * * *'].includes(cron)) return new Response('Bad request', { status: 400 });
+    if (!['*/10 * * * *', ...BACKSTOP_CRONS, '0 8 * * *'].includes(cron)) return new Response('Bad request', { status: 400 });
     // Do not hold blockConcurrencyWhile across network requests (its 30s limit).
     // A rejected run must release the queue so the next cron can recover.
     const operation = this.queue.then(() => this.run(cron));

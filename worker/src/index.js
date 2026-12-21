@@ -2,7 +2,7 @@
 //   POST /claim     a correction from the site's form -> one RAW row in the Sheet's Claims tab
 //   GET  /health    liveness only
 //   cron */10       apply editors' decisions, then start a site build if anything changed
-//   cron 7 * * * *  hourly backstop build (GitHub pauses schedules in quiet public repos)
+//   cron 7,37 * * * *  half-hourly backstop build (GitHub pauses schedules in quiet public repos)
 //   cron 0 8 * * *  daily digest to the editor
 import { sheetsClient, SCOPE_WRITE, toObjects } from '../../shared/google.js';
 import { normalise, validate, claimId, fail } from './rules.js';

@@ -22,10 +22,10 @@ Cloudflare Worker  bone-census-inbox
    - appends the correction to the Sheet's Claims tab (bc-write service account), as Anonymous, no email
    - stores the contributor's email in Supabase (claim_contacts), never in the Sheet
    - every 10 min: checks editor decisions from Claims, writes Change_Log, dispatches build.yml if applied
-   - at minute 7 each hour: attempts a backstop dispatch of build.yml when its token is configured
+   - at minutes 7 and 37 each hour: attempts a backstop dispatch of build.yml when its token is configured
 ```
 
-These schedules are best-effort. GitHub may delay or drop scheduled builds, and the Worker's hourly dispatch is an attempt, not a guaranteed build or deployment. Manual workflow dispatch is also available.
+These schedules are best-effort. GitHub may delay or drop scheduled builds, and the Worker's half-hourly dispatch is an attempt, not a guaranteed build or deployment. GitHub queue delays mean the one-hour publication target is not a guaranteed SLA. Manual workflow dispatch is also available.
 
 The Sheet stays the single source of truth. The site holds no data of its own, and the Worker writes only to Claims (new corrections) and, once an editor has marked a claim accepted in the Sheet, to the target cell, Change_Log and Sources.
 

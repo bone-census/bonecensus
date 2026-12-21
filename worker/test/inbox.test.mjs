@@ -140,11 +140,11 @@ try {
   await ok('no email and no requested display name on any page', async () => { const all = fs.readdirSync(path.join(SITE, 'dist'), { recursive: true }).filter(f => /\.(html|json|csv)$/.test(f)).map(f => fs.readFileSync(path.join(SITE, 'dist', f), 'utf8')).join(''); assert.ok(!/contributor@example|prep@example|Somebody Famous/i.test(all)); });
   await ok('form wired to the inbox', async () => assert.match(fs.readFileSync(path.join(SITE, 'dist/index.html'), 'utf8'), /data-api="https:\/\/inbox.example" data-turnstile="1x00000000000000000000AA"/));
 
-  console.log('5. Daily digest and hourly backstop');
+  console.log('5. Daily digest and half-hourly backstop');
   const before = mock.log.emails.length;
   await cron('0 8 * * *');
   await ok('digest lists high-severity checks', async () => { assert.equal(mock.log.emails.length, before + 1); assert.match(mock.log.emails.at(-1).text, /Sales with no source link/); });
-  await cron('7 * * * *');
-  await ok('backstop dispatches a build', async () => assert.equal(mock.log.dispatches.at(-1).body.inputs.reason, 'hourly backstop'));
+  await cron('7,37 * * * *');
+  await ok('backstop dispatches a build', async () => assert.equal(mock.log.dispatches.at(-1).body.inputs.reason, 'half-hourly backstop'));
   console.log(`\n${pass} checks passed.`);
 } finally { mock.close(); }

@@ -36,7 +36,7 @@ tag = "bc-decisions-v1"
 new_sqlite_classes = ["DecisionCoordinator"]
 
 [triggers]
-crons = ["*/10 * * * *", "7 * * * *", "0 8 * * *"]
+crons = ["*/10 * * * *", "7,37 * * * *", "0 8 * * *"]
 
 [observability]
 enabled = true
