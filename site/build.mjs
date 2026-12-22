@@ -75,8 +75,7 @@ function page({ file, title, desc, nav, body, depth, script = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}${title === SITE.name ? '' : ' · ' + SITE.name}</title>
 <meta name="description" content="${esc(desc || '')}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:ital,opsz,wght@0,14..32,400..650;1,14..32,400&display=swap">
+<link rel="stylesheet" href="${p}assets/fonts/fonts.css">
 <link rel="stylesheet" href="${p}assets/site.css">
 </head>
 <body data-root="${p}" data-api="${esc(API_URL)}" data-turnstile="${esc(TURNSTILE_SITEKEY)}">
@@ -107,8 +106,7 @@ ${script}
 }
 let pages = 0;
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, 'assets'))) fs.copyFileSync(path.join(ROOT, 'assets', f), path.join(OUT, 'assets', f));
+fs.cpSync(path.join(ROOT, 'assets'), path.join(OUT, 'assets'), { recursive: true });
 
 // one sourced, correctable fact
 function fact(tab, id, field, label, value, row, depth, linkId) {
