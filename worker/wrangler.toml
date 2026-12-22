@@ -15,7 +15,7 @@ workers_dev = true
 
 [vars]
 ALLOWED_ORIGINS = "https://bone-ledger.pages.dev,*.bone-ledger.pages.dev,https://bonecensus.com,https://www.bonecensus.com"
-SITE_BASE_URL = "https://staging.bone-ledger.pages.dev"
+SITE_BASE_URL = "https://bone-ledger.pages.dev"
 GITHUB_REPO = "bone-census/bonecensus"
 SUPABASE_URL = "https://jelvtbxdbwzfdaavpmfp.supabase.co"
 GITHUB_WORKFLOW = "build.yml"
